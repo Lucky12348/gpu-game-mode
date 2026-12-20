@@ -28,16 +28,19 @@ Pick a password (or leave it empty). Two files are created:
 
 ## 3. Store the keys in GitHub
 
-In the repository: **Settings > Secrets and variables > Actions**.
+The private key can sign updates that every installed copy accepts, so it lives in an environment that only
+version tags can use.
 
-**Secrets** tab, "New repository secret":
+In the repository: **Settings > Environments > New environment**, named `release`. Under "Deployment branches and
+tags", pick "Selected branches and tags" and add the **tag** rule `v*`. Then, in that environment, "Add environment
+secret":
 
 | Name | Value |
 |---|---|
 | `TAURI_SIGNING_PRIVATE_KEY` | the whole content of `gpu-game-mode.key` |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | the password you chose (create it even if empty) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | the password you chose |
 
-**Variables** tab, "New repository variable":
+In **Settings > Secrets and variables > Actions**, **Variables** tab, "New repository variable":
 
 | Name | Value |
 |---|---|

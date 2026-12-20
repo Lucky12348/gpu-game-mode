@@ -4,6 +4,7 @@
 mod config;
 mod detection;
 mod engine;
+mod gpu;
 mod i18n;
 mod system;
 mod update;
@@ -102,8 +103,8 @@ fn gpu_text(s: &Status) -> String {
             g.load_pct
         ),
         None => t(
-            "GPU: nvidia-smi unavailable",
-            "Carte : nvidia-smi indisponible",
+            "GPU: no readings for this card",
+            "Carte : pas de relevés pour cette carte",
         )
         .into(),
     }
@@ -138,7 +139,8 @@ fn open_path(path: &std::path::Path) -> Result<(), String> {
     } else {
         system::command("xdg-open")
     };
-    c.arg(path).spawn().map(|_| ()).map_err(|e| {
+    c.arg(path);
+    system::spawn(c).map_err(|e| {
         format!(
             "{} {} : {e}",
             t("cannot open", "impossible d'ouvrir"),
@@ -290,21 +292,17 @@ fn app_info(app: AppHandle) -> AppInfo {
     }
 }
 
+/// Opens the releases page. The address is built into the app: the window cannot pass one.
 #[tauri::command]
-fn open_link(url: String) -> Result<(), String> {
-    if !url.starts_with("https://github.com/") {
-        return Err("link refused".into());
-    }
-    let prog = if cfg!(windows) {
+fn open_releases() -> Result<(), String> {
+    let url = update::releases_page().ok_or("no releases page in this build")?;
+    let mut c = system::command(if cfg!(windows) {
         "explorer.exe"
     } else {
         "xdg-open"
-    };
-    system::command(prog)
-        .arg(&url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    });
+    c.arg(&url);
+    system::spawn(c).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -443,7 +441,7 @@ fn main() {
             check_update,
             install_update,
             app_info,
-            open_link,
+            open_releases,
             autostart
         ])
         .setup(move |app| {

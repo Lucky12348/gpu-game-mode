@@ -47,6 +47,8 @@ pub struct Detection {
     pub folders: Vec<String>,
     /// Program names ignored even when they live in a game folder.
     pub ignore: Vec<String>,
+    /// Steam apps that are not games (Wallpaper Engine…): their number in the Steam store.
+    pub steam_ignore: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -109,6 +111,12 @@ fn v(l: &[&str]) -> Vec<String> {
     l.iter().map(|s| s.to_string()).collect()
 }
 
+/// Steam tools that stay open for hours and report themselves as running apps:
+/// Wallpaper Engine, Lossless Scaling, SteamVR, Soundpad.
+fn steam_tools() -> Vec<String> {
+    v(&["431960", "993090", "250820", "629520"])
+}
+
 impl Default for Detection {
     fn default() -> Self {
         if cfg!(windows) {
@@ -135,6 +143,7 @@ impl Default for Detection {
                     "steamwebhelper.exe",
                     "steamservice.exe",
                 ]),
+                steam_ignore: steam_tools(),
             }
         } else {
             Self {
@@ -149,6 +158,7 @@ impl Default for Detection {
                 ]),
                 folders: v(&["~/.local/share/Steam/steamapps/common", "~/Games"]),
                 ignore: v(&["steamwebhelper", "steam"]),
+                steam_ignore: steam_tools(),
             }
         }
     }
@@ -180,6 +190,7 @@ impl Default for Ai {
 
 pub fn dir() -> PathBuf {
     dirs::config_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join(".config")))
         .unwrap_or_else(std::env::temp_dir)
         .join("gpu-game-mode")
 }
@@ -197,7 +208,10 @@ const HEADER: &str = "\
 pub fn load() -> Result<Config, String> {
     let p = path();
     match std::fs::read_to_string(&p) {
-        Ok(text) => parse(&text).map_err(|e| format!("{} : {e}", p.display())),
+        Ok(text) => {
+            private(&p);
+            parse(&text).map_err(|e| format!("{} : {e}", p.display()))
+        }
         Err(_) => {
             let c = Config::default();
             let _ = save(&c);
@@ -273,11 +287,36 @@ pub fn validate(c: &Config) -> Result<(), String> {
             ))
         }
     }
+    if let Some(id) = c
+        .detection
+        .steam_ignore
+        .iter()
+        .find(|id| id.is_empty() || !id.chars().all(|ch| ch.is_ascii_digit()))
+    {
+        return Err(format!(
+            "{} « {id} »",
+            t(
+                "An ignored Steam app must be a number, as in its store address:",
+                "Une appli Steam ignorée doit être un numéro, comme dans son adresse du magasin :"
+            )
+        ));
+    }
+    // Docker reads a name starting with "-" as an option: only accept real container names.
+    let container = regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$").unwrap();
+    if let Some(name) = c.ai.containers.iter().find(|n| !container.is_match(n)) {
+        return Err(format!(
+            "{} « {name} »",
+            t("Invalid container name", "Nom de conteneur invalide")
+        ));
+    }
     for p in &c.detection.patterns {
         regex::Regex::new(p)
             .map_err(|e| format!("{} « {p} » : {e}", t("Invalid pattern", "Motif invalide")))?;
     }
-    if !c.ntfy.url.is_empty() && !c.ntfy.url.starts_with("http") {
+    if !c.ntfy.url.is_empty()
+        && !c.ntfy.url.starts_with("http://")
+        && !c.ntfy.url.starts_with("https://")
+    {
         return Err(t(
             "The ntfy address must start with http:// or https://",
             "L'adresse ntfy doit commencer par http:// ou https://",
@@ -296,9 +335,42 @@ pub fn save(c: &Config) -> Result<(), String> {
         toml::to_string_pretty(c).map_err(|e| e.to_string())?
     );
     let tmp = path().with_extension("toml.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    write_private(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, path()).map_err(|e| e.to_string())
 }
+
+/// The file can hold the ntfy token: on Linux, only its owner may read it (0600).
+#[cfg(unix)]
+fn write_private(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let _ = std::fs::remove_file(path);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(data)
+}
+
+#[cfg(not(unix))]
+fn write_private(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, data)
+}
+
+/// Settings files written by version 0.1.0 were readable by every account: tighten them.
+#[cfg(unix)]
+fn private(path: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(m) = std::fs::metadata(path) {
+        if m.permissions().mode() & 0o077 != 0 {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn private(_: &std::path::Path) {}
 
 /// Splits a command line typed in the app (single or double quotes allowed).
 pub fn split_command(line: &str) -> Vec<String> {
@@ -377,6 +449,18 @@ mod tests {
         assert!(parse("[general]\nlanguage = \"de\"\n").is_err());
         assert!(parse("[detection]\npatterns = [\"(\"]\n").is_err());
         assert!(parse("[general]\ninterval_s = 0\n").is_err());
+        assert!(parse("[ntfy]\nurl = \"httpfoo\"\n").is_err());
+        assert!(parse("[detection]\nsteam_ignore = [\"Wallpaper\"]\n").is_err());
+        assert!(parse("[ai]\nmethod = \"docker\"\ncontainers = [\"--help\"]\n").is_err());
+        assert!(parse("[ai]\nmethod = \"docker\"\ncontainers = [\"my-ollama_2.0\"]\n").is_ok());
+    }
+
+    #[test]
+    fn files_from_version_0_1_get_the_steam_tools() {
+        // a 0.1.0 file has no steam_ignore key: the defaults fill it in
+        let c = parse("[detection]\nsteam = true\nprograms = [\"game.exe\"]\n").unwrap();
+        assert_eq!(c.detection.programs, vec!["game.exe"]);
+        assert!(c.detection.steam_ignore.contains(&"431960".to_string()));
     }
 
     #[test]

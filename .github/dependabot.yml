@@ -1,0 +1,18 @@
+version: 2
+updates:
+  # Keeps the pinned action commits up to date (one pull request per week at most).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        update-types: [minor, patch]

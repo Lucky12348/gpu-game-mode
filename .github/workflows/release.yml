@@ -2,47 +2,59 @@ name: Release
 
 # Pushing a "v0.1.0" tag builds the Windows (.exe, .msi) and Linux (.deb, .rpm, .AppImage) installers,
 # signs them and publishes them in a GitHub release, together with the latest.json file the app reads
-# to update itself.
+# to update itself and a SHA256SUMS file to check the downloads.
 #
-# One-time setup in Settings > Secrets and variables > Actions (see PUBLISHING.md):
+# One-time setup (see PUBLISHING.md): a "release" environment, limited to v* tags, holding
 #   secret   TAURI_SIGNING_PRIVATE_KEY           content of the private key file
-#   secret   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (may be empty)
-#   variable TAURI_UPDATER_PUBKEY                content of the .pub file
+#   secret   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+#   variable TAURI_UPDATER_PUBKEY                content of the .pub file (repository variable)
+#
+# The signing key can sign updates that every installed copy accepts, so this workflow is kept
+# small: third-party actions pinned to a commit, no build cache, secrets only in the build step.
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   preflight:
     runs-on: ubuntu-24.04
+    environment: release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Tag, version and keys
         env:
           PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAG: ${{ github.ref_name }}
         run: |
           version=$(jq -r .version src-tauri/tauri.conf.json)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in tauri.conf.json"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match version $version in tauri.conf.json"
             exit 1
           fi
           grep -q "^version = \"$version\"" src-tauri/Cargo.toml || { echo "::error::Cargo.toml is not at version $version"; exit 1; }
-          [ -n "$PRIVATE_KEY" ] || { echo "::error::Missing secret TAURI_SIGNING_PRIVATE_KEY (see PUBLISHING.md)"; exit 1; }
+          [ -n "$PRIVATE_KEY" ] || { echo "::error::Missing secret TAURI_SIGNING_PRIVATE_KEY in the release environment (see PUBLISHING.md)"; exit 1; }
           [ -n "$PUBLIC_KEY" ] || { echo "::error::Missing variable TAURI_UPDATER_PUBKEY (see PUBLISHING.md)"; exit 1; }
 
   build:
     needs: preflight
+    environment: release
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: System dependencies (Linux)
         if: runner.os == 'Linux'
@@ -50,17 +62,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          workspaces: src-tauri
+          toolchain: stable
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -75,7 +85,11 @@ jobs:
             Installers:
             - Windows: the `_x64-setup.exe` file
             - Ubuntu and Debian: the `.deb` file
+            - Fedora and openSUSE: the `.rpm` file
             - other Linux distributions: the `.AppImage` file
+
+            Check a download with the `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing` on Linux,
+            `Get-FileHash <file>` in PowerShell).
 
             Installed copies update themselves from the Application tab.
           releaseDraft: false
@@ -83,3 +97,21 @@ jobs:
           includeUpdaterJson: true
           # Enables installer signing and puts the public key in the configuration
           args: --config {"bundle":{"createUpdaterArtifacts":true},"plugins":{"updater":{"pubkey":"${{ vars.TAURI_UPDATER_PUBKEY }}"}}}
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir assets && cd assets
+          gh release download "$TAG" --repo "$REPO" --pattern "GPU.Game.Mode*" --pattern "latest.json"
+          sha256sum -- * > ../SHA256SUMS
+          cat ../SHA256SUMS
+          gh release upload "$TAG" ../SHA256SUMS --repo "$REPO" --clobber

@@ -45,8 +45,9 @@ Interface in English and French.
 | Fedora, openSUSE and other RPM distributions | `GPU.Game.Mode-x.y.z-1.x86_64.rpm` |
 | Any other Linux distribution | `GPU.Game.Mode_x.y.z_amd64.AppImage` |
 
-You need [Ollama](https://ollama.com), installed directly or in Docker. The GPU memory and load readouts need an
-NVIDIA card (`nvidia-smi`); everything else works with any GPU. See [Install](#install) for the details.
+You need [Ollama](https://ollama.com), installed directly or in Docker. Pausing the AI works with any graphics card.
+The GPU memory and load readouts work with NVIDIA cards (Windows and Linux), AMD and Intel cards on Windows, and AMD
+cards on Linux. See [Install](#install) for the details.
 
 ## Screenshots
 
@@ -74,7 +75,9 @@ The games, models and figures shown are example data.
 ## Features
 
 - **Game detection**, all methods combined:
-  - **Steam on Windows**: the running game is read from the registry (`HKCU\Software\Valve\Steam\RunningAppID`);
+  - **Steam on Windows**: the running game is read from the registry (`HKCU\Software\Valve\Steam\RunningAppID`)
+    and shown by its name. Steam tools that are not games (Wallpaper Engine, Lossless Scaling, SteamVR, Soundpad)
+    are ignored, and you can add others;
   - **game folders**: any program started from a listed folder counts as a game, named after its sub-folder
     (Steam, Epic, GOG, Xbox, EA and Ubisoft folders are pre-filled);
   - **program names**, picked from a list of running programs;
@@ -86,7 +89,10 @@ The games, models and figures shown are example data.
   - `commands` (Linux default): two custom commands, e.g. `sudo -n systemctl stop ollama`.
 - **Safety nets**: if something restarts Ollama during a game (an update, another tool), it is paused again.
   If the app is closed during game mode, it restarts the AI. If it crashed, it remembers on next start.
-- **Dashboard** with GPU memory and load (`nvidia-smi`) and the models loaded in Ollama.
+  A mode forced from the menu is kept across restarts.
+- **Dashboard** with GPU memory and load and the models loaded in Ollama. The readouts come from `nvidia-smi` for
+  NVIDIA cards, from the Windows performance counters (the ones Task Manager shows) for AMD and Intel cards, and
+  from the `amdgpu` driver on Linux.
 - **ntfy notifications** on every switch (optional).
 - **Signed automatic updates** from GitHub releases.
 
@@ -129,6 +135,9 @@ Download the installer from the latest **Release**:
 - **Ubuntu, Debian**: `sudo apt install ./GPU.Game.Mode_x.y.z_amd64.deb`
 - **Fedora, openSUSE**: `sudo dnf install ./GPU.Game.Mode-x.y.z-1.x86_64.rpm` (or `zypper install`)
 - **Other Linux distributions**: the `.AppImage` file.
+
+Each release has a `SHA256SUMS` file to check a download: `sha256sum -c SHA256SUMS --ignore-missing` on Linux,
+`Get-FileHash .\GPU.Game.Mode_x.y.z_x64-setup.exe` in PowerShell (compare with the line in `SHA256SUMS`).
 
 On KDE Plasma the icon shows up in the system tray. On GNOME, install the "AppIndicator" extension.
 
@@ -191,7 +200,8 @@ Code layout:
 | `src-tauri/src/main.rs` | tray icon, menu, window commands, watcher thread |
 | `src-tauri/src/engine.rs` | decision (pure `decide` function), local engine and system-script engine |
 | `src-tauri/src/detection.rs` | game detection (Steam registry, programs, folders, patterns) |
-| `src-tauri/src/system.rs` | commands, Ollama status (`/api/ps`), nvidia-smi, ntfy |
+| `src-tauri/src/system.rs` | commands, Ollama status (`/api/ps`), ntfy |
+| `src-tauri/src/gpu.rs` | graphics card readouts: nvidia-smi, Windows performance counters, amdgpu |
 | `src-tauri/src/config.rs` | TOML settings, validation and per-OS defaults |
 | `src-tauri/src/update.rs` | update check and install |
 | `src-tauri/src/i18n.rs` | English and French texts on the Rust side |
@@ -199,20 +209,24 @@ Code layout:
 
 ## Releasing
 
-First time: follow [PUBLISHING.md](PUBLISHING.md) (signing key and repository settings). Then:
+First time: follow [PUBLISHING.md](PUBLISHING.md) (signing key and the `release` environment). Then:
 
 1. bump the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`;
 2. write the changes in `CHANGELOG.md`;
 3. `git commit -am "Release 0.2.0" && git tag v0.2.0 && git push && git push origin v0.2.0`.
 
-The **Release** workflow builds and signs the installers, then publishes the release. Installed copies offer it at
-their next start, or within 12 hours.
+The **Release** workflow builds and signs the installers, publishes the release and adds its `SHA256SUMS` file.
+Installed copies offer it at their next start, or within 12 hours.
+
+The workflows pin every third-party action to a commit, and Dependabot proposes their updates. The CI also checks
+the dependencies against the RustSec vulnerability database (`cargo audit`).
 
 ## Ideas
 
 - show and control another machine (gaming PC or home server) from the same icon;
 - schedules ("no local AI in the evening");
-- unload models only, instead of stopping Ollama, for light games.
+- unload models only, instead of stopping Ollama, for light games;
+- Windows notifications, and a keyboard shortcut to force game mode.
 
 ## License
 
