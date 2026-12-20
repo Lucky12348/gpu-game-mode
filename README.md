@@ -1,4 +1,23 @@
-# GPU Game Mode
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="GPU Game Mode: pauses your local AI when a game starts, and gives the GPU back when you are done" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Lucky12348/gpu-game-mode/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Lucky12348/gpu-game-mode?style=flat-square&color=3FCB7B&labelColor=121315"></a>
+  <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-E9E9E7?style=flat-square&labelColor=121315">
+  <img alt="Linux: deb, rpm, AppImage" src="https://img.shields.io/badge/Linux-deb%20%C2%B7%20rpm%20%C2%B7%20AppImage-E9E9E7?style=flat-square&labelColor=121315">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-E9E9E7?style=flat-square&labelColor=121315"></a>
+  <a href="https://tauri.app"><img alt="Made with Tauri 2" src="https://img.shields.io/badge/made%20with-Tauri%202-E9E9E7?style=flat-square&labelColor=121315"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Lucky12348/gpu-game-mode/releases/latest"><b>Download</b></a> ·
+  <a href="#supported-systems">Supported systems</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#using-the-app">Using the app</a>
+</p>
+
+---
 
 A small tray app for **Windows and Linux** that **pauses your local AI (Ollama) when a game starts** and gives
 the GPU back to it when you're done.
@@ -9,23 +28,46 @@ You can also force game mode, or keep the AI available, in one click.
 
 | Icon | Meaning |
 |---|---|
-| 🟢 green | AI available, no model loaded |
-| 🟠 orange | A model is using the GPU (someone is using the AI) |
-| 🔴 red | Game mode: AI paused |
-| ⚪ grey | Ollama does not answer (stopped or unreachable) |
+| <img src="ui/state-available.png" alt="" width="20"> green | AI available, no model loaded |
+| <img src="ui/state-busy.png" alt="" width="20"> orange | A model is using the GPU (someone is using the AI) |
+| <img src="ui/state-game.png" alt="" width="20"> red | Game mode: AI paused |
+| <img src="ui/state-unknown.png" alt="" width="20"> grey | Ollama does not answer (stopped or unreachable) |
 
 Built with Rust and [Tauri 2](https://tauri.app). About 7 MB, a few MB of RAM while you play.
 Interface in English and French.
 
+## Supported systems
+
+| System | Download from the [latest release](https://github.com/Lucky12348/gpu-game-mode/releases/latest) |
+|---|---|
+| Windows 10 / 11 (x64) | `GPU.Game.Mode_x.y.z_x64-setup.exe`, or the `.msi` |
+| Ubuntu, Debian and derivatives | `GPU.Game.Mode_x.y.z_amd64.deb` |
+| Fedora, openSUSE and other RPM distributions | `GPU.Game.Mode-x.y.z-1.x86_64.rpm` |
+| Any other Linux distribution | `GPU.Game.Mode_x.y.z_amd64.AppImage` |
+
+You need [Ollama](https://ollama.com), installed directly or in Docker. The GPU memory and load readouts need an
+NVIDIA card (`nvidia-smi`); everything else works with any GPU. See [Install](#install) for the details.
+
 ## Screenshots
 
-![Dashboard: AI available, with GPU memory, loaded models and recent activity](docs/screenshots/dashboard.png)
-
-| Game running (dark theme) | Games tab |
-|---|---|
-| ![Dashboard in game mode: AI paused while a game runs](docs/screenshots/dashboard-game.png) | ![Games tab: Steam, game programs and game folders](docs/screenshots/games.png) |
-| **Local AI tab** | **Application tab (dark theme)** |
-| ![Local AI tab: Ollama address and pause method](docs/screenshots/local-ai.png) | ![Application tab: language, updates and startup](docs/screenshots/application.png) |
+<table>
+  <tr>
+    <td align="center"><sub>No game running: the GPU is lent to the AI</sub></td>
+    <td align="center"><sub>A game is running: the AI is paused (dark theme)</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard.png" alt="Dashboard: AI available, with GPU memory, loaded models and recent activity"></td>
+    <td width="50%"><img src="docs/screenshots/dashboard-game.png" alt="Dashboard in game mode: AI paused while a game runs"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>How a game is recognized</sub></td>
+    <td align="center"><sub>How the AI is paused</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/games.png" alt="Games tab: Steam, game programs and game folders"></td>
+    <td width="50%"><img src="docs/screenshots/local-ai.png" alt="Local AI tab: Ollama address and pause method"></td>
+  </tr>
+</table>
 
 The games, models and figures shown are example data.
 
@@ -85,6 +127,7 @@ Download the installer from the latest **Release**:
 - **Windows**: `GPU.Game.Mode_x.y.z_x64-setup.exe` (per-user install, no admin rights needed).
   WebView2 ships with Windows 10 and 11.
 - **Ubuntu, Debian**: `sudo apt install ./GPU.Game.Mode_x.y.z_amd64.deb`
+- **Fedora, openSUSE**: `sudo dnf install ./GPU.Game.Mode-x.y.z-1.x86_64.rpm` (or `zypper install`)
 - **Other Linux distributions**: the `.AppImage` file.
 
 On KDE Plasma the icon shows up in the system tray. On GNOME, install the "AppIndicator" extension.
