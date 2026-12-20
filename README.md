@@ -17,6 +17,18 @@ You can also force game mode, or keep the AI available, in one click.
 Built with Rust and [Tauri 2](https://tauri.app). About 7 MB, a few MB of RAM while you play.
 Interface in English and French.
 
+## Screenshots
+
+![Dashboard: AI available, with GPU memory, loaded models and recent activity](docs/screenshots/dashboard.png)
+
+| Game running (dark theme) | Games tab |
+|---|---|
+| ![Dashboard in game mode: AI paused while a game runs](docs/screenshots/dashboard-game.png) | ![Games tab: Steam, game programs and game folders](docs/screenshots/games.png) |
+| **Local AI tab** | **Application tab (dark theme)** |
+| ![Local AI tab: Ollama address and pause method](docs/screenshots/local-ai.png) | ![Application tab: language, updates and startup](docs/screenshots/application.png) |
+
+The games, models and figures shown are example data.
+
 ## Features
 
 - **Game detection**, all methods combined:
