@@ -6,8 +6,9 @@
 
 use crate::config::{expand, Config};
 use crate::detection::{running_game, Rules, Snapshot};
+use crate::gpu::{self, Gpu};
 use crate::i18n::t;
-use crate::system::{self, Gpu, Model};
+use crate::system::{self, Model};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -26,6 +27,14 @@ pub enum Mode {
 }
 
 impl Mode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Mode::Auto => "auto",
+            Mode::ForceOn => "force_on",
+            Mode::ForceOff => "force_off",
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Mode> {
         match s {
             "auto" => Some(Mode::Auto),
@@ -173,16 +182,40 @@ pub struct Local {
     since: Option<String>,
     last_game: Option<Instant>,
     marker: PathBuf,
+    mode_file: PathBuf,
     error: Option<String>,
     last_catch_up: Option<Instant>,
 }
 
+/// Where the app keeps its state between runs (paused AI, chosen mode).
+fn state_dir() -> PathBuf {
+    dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("gpu-game-mode")
+}
+
 impl Local {
     pub fn new(cfg: Config, log: &mut Log) -> Self {
-        let marker = dirs::data_local_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("gpu-game-mode")
-            .join("ai-stopped");
+        let marker = state_dir().join("ai-stopped");
+        let mode_file = state_dir().join("mode");
+        // A mode forced from the menu survives a restart of the app or of the PC.
+        let mode = std::fs::read_to_string(&mode_file)
+            .ok()
+            .and_then(|m| Mode::parse(m.trim()))
+            .unwrap_or_default();
+        if mode != Mode::Auto {
+            log.add(match mode {
+                Mode::ForceOn => t(
+                    "Game mode stays forced, as before the restart",
+                    "Le mode jeu reste forcé, comme avant le redémarrage",
+                ),
+                _ => t(
+                    "The AI stays available, as before the restart",
+                    "L'IA reste disponible, comme avant le redémarrage",
+                ),
+            });
+        }
         // If the app stopped in the middle of game mode, remember it so the AI gets restarted.
         let active = marker.exists();
         if active {
@@ -195,13 +228,14 @@ impl Local {
             rules: Rules::new(&cfg.detection),
             cfg,
             snap: Snapshot::new(),
-            mode: Mode::Auto,
+            mode,
             active,
             reason: if active { "game".into() } else { "none".into() },
             game: None,
             since: None,
             last_game: None,
             marker,
+            mode_file,
             error: None,
             last_catch_up: None,
         }
@@ -251,8 +285,7 @@ impl Local {
                     return Ok(t("no program to restart", "aucun programme à relancer").into());
                 }
                 let p = expand(&ai.restart);
-                system::command(&p)
-                    .spawn()
+                system::spawn(system::command(&p))
                     .map(|_| format!("{p} {}", t("restarted", "relancé")))
                     .map_err(|e| {
                         format!(
@@ -323,6 +356,9 @@ impl Local {
                     self.since = Some(chrono::Local::now().to_rfc3339());
                     self.error = None;
                     self.mark(true);
+                    // The stopped program may still answer for a moment: do not mistake it
+                    // for a restart during the game right away.
+                    self.last_catch_up = Some(Instant::now());
                     let why = match (&game, reason) {
                         (Some(g), "game") => format!("{g} {}", t("detected", "détecté")),
                         _ => t("forced from the menu", "forcé depuis le menu").into(),
@@ -397,7 +433,7 @@ impl Local {
             since: self.since.clone(),
             ollama_online: models.is_some(),
             models: models.unwrap_or_default(),
-            gpu: system::gpu(),
+            gpu: gpu::read(),
             error: self.error.clone(),
             log: log.lines(),
             ..Status::default()
@@ -422,6 +458,8 @@ impl Local {
                     "IA gardée disponible, même si un jeu tourne",
                 ),
             });
+            let _ = std::fs::create_dir_all(state_dir());
+            let _ = std::fs::write(&self.mode_file, mode.as_str());
         }
         self.mode = mode;
     }
@@ -519,7 +557,7 @@ impl Script {
             script: true,
             ollama_online: models.is_some(),
             models: models.unwrap_or_default(),
-            gpu: system::gpu(),
+            gpu: gpu::read(),
             ..Status::default()
         };
         match self.read_status() {

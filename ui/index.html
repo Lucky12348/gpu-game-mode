@@ -77,6 +77,9 @@
           <span><b data-i18n="games.steam">Steam games</b><small data-i18n="games.steam.help">On Windows, the running game is read directly from Steam.</small></span>
           <input type="checkbox" class="switch" data-field="detection.steam">
         </label>
+        <h4 data-i18n="games.steamignore">Steam apps that are not games</h4>
+        <p class="muted" data-i18n="games.steamignore.help">Tools that stay open for hours, such as Wallpaper Engine. Their number is in their Steam store address.</p>
+        <div class="list-editor" data-field="detection.steam_ignore" data-example="431960"></div>
       </div>
 
       <div class="block">
@@ -181,6 +184,7 @@
         <input type="text" id="f-ntfy-url" data-field="ntfy.url" placeholder="https://ntfy.example.com/homelab">
         <h4><label for="f-ntfy-token" data-i18n="ntfy.token">Access token (optional)</label></h4>
         <input type="password" id="f-ntfy-token" data-field="ntfy.token" placeholder="tk_…" autocomplete="off">
+        <p class="feedback ko" id="ntfy-http" hidden data-i18n="ntfy.http">With an http:// address the token travels unencrypted. Use https:// unless the server is on this machine or your home network.</p>
         <div class="actions">
           <button class="secondary" id="test-ntfy" data-i18n="ntfy.test">Send a test notification</button>
           <span class="feedback" id="ntfy-feedback"></span>

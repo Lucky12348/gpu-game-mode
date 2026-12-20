@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0
+
+- GPU readouts for AMD and Intel cards: Windows performance counters (the ones Task Manager shows) when
+  `nvidia-smi` is not there, and the `amdgpu` driver on Linux. With several NVIDIA cards, the biggest one is shown.
+- Steam games are shown by their name instead of their number.
+- Steam tools that are not games no longer hold game mode on: Wallpaper Engine, Lossless Scaling, SteamVR and
+  Soundpad are ignored by default, and the list can be edited in the Games tab.
+- A mode forced from the menu ("Force game mode", "Keep the AI available") is kept when the app or the PC restarts.
+- Fix: the activity log no longer says "Ollama came back during the game" right when a game starts.
+- Fix: programs started by the app (Ollama, the settings file, the releases page) no longer stay behind as zombie
+  processes on Linux.
+- Security: the settings file, which can hold the ntfy token, is now readable by its owner only on Linux; a warning
+  shows when the token would travel over plain http://; container names and the ntfy address are checked more
+  strictly; the window can no longer ask the app to open an arbitrary link; stricter content security policy.
+- Releases: a `SHA256SUMS` file to check the downloads; signing key kept in a `release` environment limited to
+  version tags; third-party actions pinned to a commit; dependency audit in the CI.
+
 ## 0.1.0
 
 First public release.

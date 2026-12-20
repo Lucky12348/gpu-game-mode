@@ -1,4 +1,4 @@
-//! System access: windowless commands, Ollama status, NVIDIA card, ntfy notifications.
+//! System access: windowless commands, Ollama status, ntfy notifications.
 
 use crate::i18n::t;
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,16 @@ pub fn command(program: &str) -> Command {
         c.creation_flags(CREATE_NO_WINDOW);
     }
     c
+}
+
+/// Starts a program without waiting for it. A thread collects its exit status, so it does not
+/// stay behind as a zombie process on Linux.
+pub fn spawn(mut c: Command) -> std::io::Result<()> {
+    let mut child = c.spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// Runs a command (program then arguments) and returns a readable error when it fails.
@@ -116,43 +126,6 @@ pub fn ollama_version(url: &str) -> Result<String, String> {
     Ok(v["version"].as_str().unwrap_or("?").to_string())
 }
 
-/// Graphics card status, read with nvidia-smi.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Gpu {
-    pub name: String,
-    pub vram_used_mb: u64,
-    pub vram_total_mb: u64,
-    pub load_pct: u64,
-}
-
-pub fn gpu() -> Option<Gpu> {
-    let out = command("nvidia-smi")
-        .args([
-            "--query-gpu=name,memory.used,memory.total,utilization.gpu",
-            "--format=csv,noheader,nounits",
-        ])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    parse_nvidia_smi(&String::from_utf8_lossy(&out.stdout))
-}
-
-fn parse_nvidia_smi(text: &str) -> Option<Gpu> {
-    let line = text.lines().next()?;
-    let c: Vec<&str> = line.split(',').map(str::trim).collect();
-    if c.len() < 4 {
-        return None;
-    }
-    Some(Gpu {
-        name: c[0].to_string(),
-        vram_used_mb: c[1].parse().ok()?,
-        vram_total_mb: c[2].parse().ok()?,
-        load_pct: c[3].parse().unwrap_or(0),
-    })
-}
-
 /// Sends an ntfy notification and waits for the answer (used by the "Test" button).
 pub fn ntfy_send(
     url: &str,
@@ -205,16 +178,6 @@ mod tests {
         );
         assert_eq!(parse_ps(r#"{"models":[]}"#).unwrap(), vec![]);
         assert!(parse_ps("not json").is_none());
-    }
-
-    #[test]
-    fn nvidia_smi() {
-        let g = parse_nvidia_smi("NVIDIA GeForce RTX 5080, 1234, 16303, 7\n").unwrap();
-        assert_eq!(g.name, "NVIDIA GeForce RTX 5080");
-        assert_eq!(g.vram_used_mb, 1234);
-        assert_eq!(g.vram_total_mb, 16303);
-        assert_eq!(g.load_pct, 7);
-        assert!(parse_nvidia_smi("").is_none());
     }
 
     #[test]

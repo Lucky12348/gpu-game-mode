@@ -197,7 +197,12 @@ function showSettings() {
   }
   refreshOutputs();
   refreshMethod();
+  refreshWarnings();
   refreshSaveBar();
+}
+
+function refreshWarnings() {
+  $("ntfy-http").hidden = !(current.ntfy.url.startsWith("http://") && current.ntfy.token);
 }
 
 function refreshOutputs() {
@@ -226,6 +231,7 @@ for (const el of $$("[data-field]")) {
     setPath(current, el.dataset.field, v);
     refreshOutputs();
     refreshMethod();
+    refreshWarnings();
     refreshSaveBar();
   });
 }
@@ -429,9 +435,7 @@ async function checkUpdate(manual) {
   $("update-check").disabled = false;
 }
 $("update-check").addEventListener("click", () => checkUpdate(true));
-$("update-page").addEventListener("click", () =>
-  lastUpdate?.releases_page && invoke("open_link", { url: lastUpdate.releases_page })
-);
+$("update-page").addEventListener("click", () => invoke("open_releases").catch((e) => toast(String(e))));
 $("update-install").addEventListener("click", async () => {
   $("update-install").disabled = $("update-check").disabled = true;
   $("update-gauge").hidden = false;

@@ -3,6 +3,8 @@
 
 use crate::config::{expand, Detection};
 use regex::Regex;
+use std::collections::HashMap;
+use std::path::PathBuf;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 /// What we keep from a process for detection.
@@ -21,6 +23,14 @@ pub struct Rules {
     folders: Vec<String>,
     ignore: Vec<String>,
     steam: bool,
+    steam_ignore: Vec<u32>,
+}
+
+/// What was found: a name to show, or a Steam app whose name is looked up afterwards.
+#[derive(Debug, PartialEq)]
+enum Hit {
+    Name(String),
+    Steam(u32),
 }
 
 fn normalize(path: &str) -> String {
@@ -47,11 +57,25 @@ impl Rules {
             folders: d.folders.iter().map(|x| normalize(&expand(x))).collect(),
             ignore: d.ignore.iter().map(|x| x.to_lowercase()).collect(),
             steam: d.steam,
+            steam_ignore: d
+                .steam_ignore
+                .iter()
+                .filter_map(|x| x.parse().ok())
+                .collect(),
         }
     }
 
-    /// Returns the name of the game found among the processes, if any.
+    /// Returns the name of the game found among the processes, if any
+    /// (Steam games as "Steam (id)": see `running_game` for their real name).
+    #[cfg(test)]
     pub fn find(&self, procs: &[Proc]) -> Option<String> {
+        self.find_hit(procs).map(|h| match h {
+            Hit::Name(n) => n,
+            Hit::Steam(id) => format!("Steam ({id})"),
+        })
+    }
+
+    fn find_hit(&self, procs: &[Proc]) -> Option<Hit> {
         for p in procs {
             let name = p.name.to_lowercase();
             if self.ignore.contains(&name) {
@@ -59,7 +83,7 @@ impl Rules {
             }
             // 1. program added by hand
             if self.programs.contains(&name) {
-                return Some(p.name.clone());
+                return Some(Hit::Name(p.name.clone()));
             }
             // 2. game folder: the game name is the folder right below it
             let exe = normalize(&p.exe);
@@ -73,7 +97,7 @@ impl Rules {
                             .next()
                             .unwrap_or(&p.name)
                             .to_string();
-                        return Some(game);
+                        return Some(Hit::Name(game));
                     }
                 }
             }
@@ -83,30 +107,50 @@ impl Rules {
                     continue;
                 }
                 if re.is_match(&p.cmd) {
-                    let id = self.appid.captures(&p.cmd).map(|c| c[1].to_string());
-                    return Some(match id {
-                        Some(id) => format!("Steam ({id})"),
-                        None => p.name.clone(),
-                    });
+                    let id = self
+                        .appid
+                        .captures(&p.cmd)
+                        .and_then(|c| c[1].parse::<u32>().ok());
+                    match id {
+                        Some(id) if self.steam_ignore.contains(&id) => continue,
+                        Some(id) => return Some(Hit::Steam(id)),
+                        None => return Some(Hit::Name(p.name.clone())),
+                    }
                 }
             }
         }
         None
     }
 
-    pub fn steam(&self) -> bool {
-        self.steam
+    /// Running Steam app, unless it is a tool from the ignore list.
+    fn steam_app(&self) -> Option<u32> {
+        if !self.steam {
+            return None;
+        }
+        running_steam_game().filter(|id| !self.steam_ignore.contains(id))
     }
 }
 
 /// Snapshot of the machine's processes.
 pub struct Snapshot {
     sys: System,
+    /// Steam game names, looked up once per app.
+    steam_names: HashMap<u32, String>,
 }
 
 impl Snapshot {
     pub fn new() -> Self {
-        Self { sys: System::new() }
+        Self {
+            sys: System::new(),
+            steam_names: HashMap::new(),
+        }
+    }
+
+    fn steam_name(&mut self, id: u32) -> String {
+        self.steam_names
+            .entry(id)
+            .or_insert_with(|| steam_app_name(id).unwrap_or_else(|| format!("Steam ({id})")))
+            .clone()
     }
 
     pub fn read(&mut self) -> Vec<Proc> {
@@ -192,16 +236,72 @@ pub fn running_steam_game() -> Option<u32> {
     None
 }
 
-/// Looks for a running game: Steam first, then processes.
+/// Looks for a running game, in processes then through Steam.
 pub fn running_game(rules: &Rules, snap: &mut Snapshot) -> Option<String> {
     let procs = snap.read();
-    let found = rules.find(&procs);
-    if rules.steam() {
-        if let Some(id) = running_steam_game() {
-            return Some(found.unwrap_or_else(|| format!("Steam ({id})")));
-        }
+    match (rules.find_hit(&procs), rules.steam_app()) {
+        (Some(Hit::Name(name)), _) => Some(name),
+        (Some(Hit::Steam(id)), _) | (None, Some(id)) => Some(snap.steam_name(id)),
+        (None, None) => None,
     }
-    found
+}
+
+// --- Steam game names, read from Steam's own files (no network) ------------------------------
+
+/// Steam installation folders on this machine.
+fn steam_roots() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        winreg::RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Valve\Steam")
+            .and_then(|k| k.get_value::<String, _>("SteamPath"))
+            .map(|p| vec![PathBuf::from(p)])
+            .unwrap_or_default()
+    }
+    #[cfg(not(windows))]
+    {
+        let Some(home) = dirs::home_dir() else {
+            return vec![];
+        };
+        [
+            ".local/share/Steam",
+            ".steam/steam",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+        ]
+        .iter()
+        .map(|p| home.join(p))
+        .collect()
+    }
+}
+
+/// Values of a key in a Steam text file (`"path"   "D:\\SteamLibrary"`).
+fn vdf_values(text: &str, key: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| {
+            let parts: Vec<&str> = line.trim().split('"').collect();
+            (parts.len() >= 4 && parts[1] == key).then(|| parts[3].replace("\\\\", "\\"))
+        })
+        .collect()
+}
+
+/// Name of a Steam app, from the `appmanifest_<id>.acf` file of the library holding it.
+fn steam_app_name(id: u32) -> Option<String> {
+    let mut libraries = vec![];
+    for root in steam_roots() {
+        if let Ok(text) = std::fs::read_to_string(root.join("steamapps/libraryfolders.vdf")) {
+            libraries.extend(vdf_values(&text, "path").into_iter().map(PathBuf::from));
+        }
+        libraries.push(root);
+    }
+    libraries.iter().find_map(|lib| {
+        let text =
+            std::fs::read_to_string(lib.join(format!("steamapps/appmanifest_{id}.acf"))).ok()?;
+        vdf_values(&text, "name")
+            .into_iter()
+            .next()
+            .filter(|n| !n.trim().is_empty())
+    })
 }
 
 #[cfg(test)]
@@ -223,6 +323,7 @@ mod tests {
             patterns: patterns.iter().map(|s| s.to_string()).collect(),
             folders: folders.iter().map(|s| s.to_string()).collect(),
             ignore: ignore.iter().map(|s| s.to_string()).collect(),
+            steam_ignore: vec!["431960".into()],
         })
     }
 
@@ -300,6 +401,36 @@ mod tests {
         let r = rules(&["gamescope"], &[], &[]);
         let procs = vec![p("gpu-game-mode", "", "gpu-game-mode --test gamescope")];
         assert_eq!(r.find(&procs), None);
+    }
+
+    #[test]
+    fn ignored_steam_app() {
+        // Wallpaper Engine launched through Steam is not a game
+        let r = rules(&["SteamLaunch AppId=[1-9]"], &[], &[]);
+        let wallpaper = p(
+            "reaper",
+            "",
+            "reaper SteamLaunch AppId=431960 -- wallpaper32",
+        );
+        let game = p("reaper", "", "reaper SteamLaunch AppId=1245620 -- proton");
+        assert_eq!(r.find(std::slice::from_ref(&wallpaper)), None);
+        assert_eq!(
+            r.find(&[wallpaper, game]).as_deref(),
+            Some("Steam (1245620)")
+        );
+    }
+
+    #[test]
+    fn steam_files() {
+        let libraries = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t\t\"apps\"\n\t}\n}\n";
+        assert_eq!(
+            vdf_values(libraries, "path"),
+            vec![r"C:\Program Files (x86)\Steam", r"D:\SteamLibrary"]
+        );
+        let manifest =
+            "\"AppState\"\n{\n\t\"appid\"\t\t\"1245620\"\n\t\"name\"\t\t\"ELDEN RING\"\n}\n";
+        assert_eq!(vdf_values(manifest, "name"), vec!["ELDEN RING"]);
+        assert!(vdf_values(manifest, "missing").is_empty());
     }
 
     #[test]
