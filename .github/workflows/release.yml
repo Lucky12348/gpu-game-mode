@@ -1,0 +1,85 @@
+name: Release
+
+# Pushing a "v0.1.0" tag builds the Windows (.exe, .msi) and Linux (.deb, .rpm, .AppImage) installers,
+# signs them and publishes them in a GitHub release, together with the latest.json file the app reads
+# to update itself.
+#
+# One-time setup in Settings > Secrets and variables > Actions (see PUBLISHING.md):
+#   secret   TAURI_SIGNING_PRIVATE_KEY           content of the private key file
+#   secret   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (may be empty)
+#   variable TAURI_UPDATER_PUBKEY                content of the .pub file
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag, version and keys
+        env:
+          PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in tauri.conf.json"
+            exit 1
+          fi
+          grep -q "^version = \"$version\"" src-tauri/Cargo.toml || { echo "::error::Cargo.toml is not at version $version"; exit 1; }
+          [ -n "$PRIVATE_KEY" ] || { echo "::error::Missing secret TAURI_SIGNING_PRIVATE_KEY (see PUBLISHING.md)"; exit 1; }
+          [ -n "$PUBLIC_KEY" ] || { echo "::error::Missing variable TAURI_UPDATER_PUBKEY (see PUBLISHING.md)"; exit 1; }
+
+  build:
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Baked into the app at build time: repository and update verification key
+          GGM_REPOSITORY: ${{ github.repository }}
+          GGM_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "GPU Game Mode ${{ github.ref_name }}"
+          releaseBody: |
+            Installers:
+            - Windows: the `_x64-setup.exe` file
+            - Ubuntu and Debian: the `.deb` file
+            - other Linux distributions: the `.AppImage` file
+
+            Installed copies update themselves from the Application tab.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          # Enables installer signing and puts the public key in the configuration
+          args: --config {"bundle":{"createUpdaterArtifacts":true},"plugins":{"updater":{"pubkey":"${{ vars.TAURI_UPDATER_PUBKEY }}"}}}

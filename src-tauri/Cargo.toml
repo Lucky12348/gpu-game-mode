@@ -1,0 +1,36 @@
+[package]
+name = "gpu-game-mode"
+version = "0.1.0"
+description = "Tray app that pauses your local AI (Ollama) while you play and gives the GPU back afterwards"
+edition = "2021"
+readme = "../README.md"
+license = "MIT"
+rust-version = "1.85"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+ureq = { version = "3", features = ["json"] }
+dirs = "6"
+regex = "1"
+sys-locale = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true
+panic = "abort"

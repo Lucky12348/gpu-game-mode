@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPU Game Mode</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="logo.png" alt="" width="36" height="36">
+      <div><b>GPU Game Mode</b><small id="sidebar-version">v…</small></div>
+    </div>
+    <div class="mini-status" id="mini-status"><img class="mini-icon" src="state-unknown.png" alt="" width="16" height="16"><span data-i18n="loading">Loading…</span></div>
+    <nav>
+      <a href="#" data-tab="dashboard" class="current"><span data-i18n="nav.dashboard">Dashboard</span></a>
+      <a href="#" data-tab="games"><span data-i18n="nav.games">Games</span></a>
+      <a href="#" data-tab="ai"><span data-i18n="nav.ai">Local AI</span></a>
+      <a href="#" data-tab="notifications"><span data-i18n="nav.notifications">Notifications</span></a>
+      <a href="#" data-tab="app"><span data-i18n="nav.app">Application</span><span id="update-badge" class="badge" hidden>1</span></a>
+    </nav>
+    <p class="sidebar-foot" id="source">—</p>
+  </aside>
+
+  <main>
+    <!-- Dashboard -->
+    <section class="page" id="page-dashboard">
+      <div class="hero unknown" id="hero">
+        <div class="hero-icon"><img id="hero-img" src="state-unknown.png" alt=""></div>
+        <div>
+          <h1 id="title" data-i18n="loading">Loading…</h1>
+          <p id="subtitle"></p>
+        </div>
+      </div>
+
+      <div class="segment" role="radiogroup" aria-label="Mode">
+        <button role="radio" aria-checked="false" data-mode="auto"><b data-i18n="mode.auto">Automatic</b><small data-i18n="mode.auto.help">Pause the AI while a game runs</small></button>
+        <button role="radio" aria-checked="false" data-mode="force_on"><b data-i18n="mode.on">Force game mode</b><small data-i18n="mode.on.help">AI paused until further notice</small></button>
+        <button role="radio" aria-checked="false" data-mode="force_off"><b data-i18n="mode.off">Keep the AI available</b><small data-i18n="mode.off.help">Even while a game runs</small></button>
+      </div>
+
+      <div id="error" class="alert error" hidden></div>
+
+      <div class="grid">
+        <div class="block gpu">
+          <h3 data-i18n="gpu.title">Graphics card</h3>
+          <p id="gpu-name" class="muted">—</p>
+          <div class="metric"><span data-i18n="gpu.memory">Memory</span><span id="gpu-vram" class="readout">—</span></div>
+          <div class="gauge"><div id="gpu-vram-bar"></div></div>
+          <div class="metric"><span data-i18n="gpu.load">Compute</span><span id="gpu-load" class="readout">—</span></div>
+          <div class="gauge"><div id="gpu-load-bar" class="secondary"></div></div>
+        </div>
+        <div class="block">
+          <h3 data-i18n="ai.title">Local AI</h3>
+          <ul id="models" class="plain-list"></ul>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3 data-i18n="activity">Recent activity</h3>
+        <ul id="log-short" class="log"></ul>
+      </div>
+    </section>
+
+    <!-- Games -->
+    <section class="page" id="page-games" hidden>
+      <h1 data-i18n="nav.games">Games</h1>
+      <p class="intro" data-i18n="games.intro">How the app knows a game is running. All methods add up.</p>
+      <div id="script-banner" class="alert info" hidden data-i18n="games.script">
+        On this machine, the system's mode-jeu service detects games itself, so these settings do not apply here.
+        To add a game, edit /etc/mode-jeu.conf.
+      </div>
+
+      <div class="block">
+        <label class="switch-row">
+          <span><b data-i18n="games.steam">Steam games</b><small data-i18n="games.steam.help">On Windows, the running game is read directly from Steam.</small></span>
+          <input type="checkbox" class="switch" data-field="detection.steam">
+        </label>
+      </div>
+
+      <div class="block">
+        <div class="block-head">
+          <h3 data-i18n="games.programs">Game programs</h3>
+          <button class="secondary" id="pick-program" data-i18n="games.pick">+ Pick from running programs</button>
+        </div>
+        <p class="muted" data-i18n="games.programs.help">A game is not recognized? Start it, then pick it from the list.</p>
+        <div class="list-editor" data-field="detection.programs" data-example="Minecraft.exe"></div>
+      </div>
+
+      <div class="block">
+        <h3 data-i18n="games.folders">Game folders</h3>
+        <p class="muted" data-i18n="games.folders.help">Any program started from one of these folders counts as a game.</p>
+        <div class="list-editor" data-field="detection.folders" data-example="D:\Games"></div>
+      </div>
+
+      <div class="block">
+        <h3 data-i18n="games.ignore">Ignored programs</h3>
+        <p class="muted" data-i18n="games.ignore.help">Launchers or tools installed in a game folder that are not games.</p>
+        <div class="list-editor" data-field="detection.ignore" data-example="EpicGamesLauncher.exe"></div>
+      </div>
+
+      <div class="block">
+        <h3 data-i18n="games.timing">Timing</h3>
+        <label class="range-row">
+          <span><b data-i18n="games.delay">Wait after the game ends</b><small data-i18n="games.delay.help">Avoids restarting the AI between two matches.</small></span>
+          <input type="range" min="0" max="600" step="15" data-field="general.end_delay_s" data-number>
+          <output data-output="general.end_delay_s" data-unit="duration"></output>
+        </label>
+        <label class="range-row">
+          <span><b data-i18n="games.interval">Check every</b><small data-i18n="games.interval.help">Shorter: faster reaction when a game starts.</small></span>
+          <input type="range" min="1" max="30" step="1" data-field="general.interval_s" data-number>
+          <output data-output="general.interval_s" data-unit="s"></output>
+        </label>
+      </div>
+
+      <details class="block">
+        <summary><h3 data-i18n="games.patterns">Advanced: command-line patterns</h3></summary>
+        <p class="muted" data-i18n="games.patterns.help">Regular expressions matched against each program's command line
+          (useful on Linux for Proton, Wine, Lutris…).</p>
+        <div class="list-editor" data-field="detection.patterns" data-example="retroarch|dolphin-emu"></div>
+      </details>
+    </section>
+
+    <!-- Local AI -->
+    <section class="page" id="page-ai" hidden>
+      <h1 data-i18n="ai.title">Local AI</h1>
+      <p class="intro" data-i18n="ai.intro">What the app pauses during games, and how.</p>
+
+      <div class="block">
+        <h3><label for="f-ollama-url" data-i18n="ai.url">Ollama address</label></h3>
+        <div class="field-row">
+          <input type="text" id="f-ollama-url" data-field="general.ollama_url" placeholder="http://127.0.0.1:11434">
+          <button class="secondary" id="test-ollama" data-i18n="test">Test</button>
+        </div>
+        <p class="feedback" id="ollama-feedback"></p>
+      </div>
+
+      <div class="block">
+        <h3 data-i18n="ai.method">Pause method</h3>
+        <div class="choice-cards">
+          <label><input type="radio" name="method" value="process" data-field="ai.method">
+            <span><b data-i18n="ai.process">Program</b><small data-i18n="ai.process.help">Stop Ollama, then start it again. Recommended on Windows.</small></span></label>
+          <label><input type="radio" name="method" value="docker" data-field="ai.method">
+            <span><b data-i18n="ai.docker">Docker containers</b><small data-i18n="ai.docker.help">docker stop, then docker start.</small></span></label>
+          <label><input type="radio" name="method" value="commands" data-field="ai.method">
+            <span><b data-i18n="ai.commands">Commands</b><small data-i18n="ai.commands.help">Two custom commands, for example a systemd or Windows service.</small></span></label>
+        </div>
+
+        <div class="sub-settings" data-method="process">
+          <h4 data-i18n="ai.processes">Programs to stop</h4>
+          <div class="list-editor" data-field="ai.processes" data-example="ollama.exe"></div>
+          <h4><label for="f-restart" data-i18n="ai.restart">Program to start again after the game</label></h4>
+          <input type="text" id="f-restart" data-field="ai.restart" placeholder="%LOCALAPPDATA%\Programs\Ollama\ollama app.exe">
+        </div>
+        <div class="sub-settings" data-method="docker">
+          <h4 data-i18n="ai.containers">Containers</h4>
+          <div class="list-editor" data-field="ai.containers" data-example="ollama"></div>
+        </div>
+        <div class="sub-settings" data-method="commands">
+          <h4><label for="f-stop" data-i18n="ai.stop">Stop command</label></h4>
+          <input type="text" id="f-stop" data-command="ai.stop_command" placeholder="sudo -n systemctl stop ollama">
+          <h4><label for="f-start" data-i18n="ai.start">Start command</label></h4>
+          <input type="text" id="f-start" data-command="ai.start_command" placeholder="sudo -n systemctl start ollama">
+        </div>
+      </div>
+
+      <div class="block" id="script-card">
+        <h3><label for="f-script" data-i18n="ai.script">System script (Linux)</label></h3>
+        <p class="muted" data-i18n="ai.script.help">When it exists, the app drives it instead of detecting games and stopping the AI itself.</p>
+        <input type="text" id="f-script" data-field="general.system_script" placeholder="/usr/local/bin/mode-jeu">
+      </div>
+    </section>
+
+    <!-- Notifications -->
+    <section class="page" id="page-notifications" hidden>
+      <h1 data-i18n="nav.notifications">Notifications</h1>
+      <p class="intro" data-i18n="ntfy.intro">Get a message on your phone at every switch, with ntfy.</p>
+      <div class="block">
+        <h3><label for="f-ntfy-url" data-i18n="ntfy.topic">ntfy topic</label></h3>
+        <input type="text" id="f-ntfy-url" data-field="ntfy.url" placeholder="https://ntfy.example.com/homelab">
+        <h4><label for="f-ntfy-token" data-i18n="ntfy.token">Access token (optional)</label></h4>
+        <input type="password" id="f-ntfy-token" data-field="ntfy.token" placeholder="tk_…" autocomplete="off">
+        <div class="actions">
+          <button class="secondary" id="test-ntfy" data-i18n="ntfy.test">Send a test notification</button>
+          <span class="feedback" id="ntfy-feedback"></span>
+        </div>
+        <p class="muted" data-i18n="ntfy.empty">Leave the address empty to send nothing.</p>
+      </div>
+    </section>
+
+    <!-- Application -->
+    <section class="page" id="page-app" hidden>
+      <h1 data-i18n="nav.app">Application</h1>
+
+      <div class="block">
+        <h3 data-i18n="app.language">Language</h3>
+        <div class="choice-cards three">
+          <label><input type="radio" name="language" value="auto" data-field="general.language"><span><b data-i18n="app.lang.auto">System</b></span></label>
+          <label><input type="radio" name="language" value="en" data-field="general.language"><span><b>English</b></span></label>
+          <label><input type="radio" name="language" value="fr" data-field="general.language"><span><b>Français</b></span></label>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">
+          <h3 data-i18n="app.updates">Updates</h3>
+          <span class="muted" id="version">…</span>
+        </div>
+        <p id="update-text" class="muted">—</p>
+        <div id="update-notes" class="notes" hidden></div>
+        <div class="gauge" id="update-gauge" hidden><div id="update-bar"></div></div>
+        <div class="actions">
+          <button class="secondary" id="update-check" data-i18n="app.check">Check for updates</button>
+          <button id="update-install" hidden data-i18n="app.install">Install and restart</button>
+          <button class="link" id="update-page" hidden data-i18n="app.releases">See releases on GitHub</button>
+        </div>
+        <label class="switch-row">
+          <span><b data-i18n="app.autocheck">Check automatically</b><small data-i18n="app.autocheck.help">At startup, then every 12 hours.</small></span>
+          <input type="checkbox" class="switch" data-field="updates.auto_check">
+        </label>
+        <label class="switch-row">
+          <span><b data-i18n="app.autoinstall">Install without asking</b><small data-i18n="app.autoinstall.help">Otherwise, a button shows up here and in the tray menu.</small></span>
+          <input type="checkbox" class="switch" data-field="updates.auto_install">
+        </label>
+      </div>
+
+      <div class="block">
+        <h3 data-i18n="app.startup">Startup</h3>
+        <label class="switch-row">
+          <span><b data-i18n="app.autostart">Start with the session</b><small data-i18n="app.autostart.help">The icon shows up next to the clock at every login.</small></span>
+          <input type="checkbox" class="switch" id="autostart">
+        </label>
+      </div>
+
+      <div class="block">
+        <h3 data-i18n="app.log">Activity log</h3>
+        <ul id="log" class="log long"></ul>
+      </div>
+
+      <details class="block">
+        <summary><h3 data-i18n="app.advanced">Advanced</h3></summary>
+        <p class="muted"><span data-i18n="app.file">Settings are stored in</span> <code id="settings-path">…</code></p>
+        <div class="actions">
+          <button class="secondary" id="open-file" data-i18n="app.openfile">Open the file</button>
+          <button class="danger" id="reset" data-i18n="app.reset">Restore default settings</button>
+        </div>
+        <p class="muted" id="os-info"></p>
+      </details>
+    </section>
+
+    <!-- Save bar -->
+    <div class="save-bar" id="save-bar" hidden>
+      <span id="save-message" data-i18n="save.pending">Unsaved changes</span>
+      <span>
+        <button class="link" id="cancel" data-i18n="cancel">Cancel</button>
+        <button id="save" data-i18n="save">Save</button>
+      </span>
+    </div>
+  </main>
+
+  <!-- Running program picker -->
+  <dialog id="program-dialog">
+    <h3 id="picker-title" data-i18n="picker.title">Pick a running program</h3>
+    <input type="search" id="program-filter" aria-labelledby="picker-title" data-i18n-ph="picker.filter" placeholder="Filter…">
+    <ul id="program-list" class="pick-list"></ul>
+    <div class="actions end"><button class="secondary" id="close-dialog" data-i18n="close">Close</button></div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
