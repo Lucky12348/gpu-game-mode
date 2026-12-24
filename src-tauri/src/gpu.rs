@@ -1,13 +1,16 @@
 //! Graphics card readings shown on the dashboard and in the tray menu: name, memory, load.
 //!
-//! - NVIDIA, Windows and Linux: `nvidia-smi`, as before.
-//! - Other cards on Windows (AMD, Intel): the system's performance counters, the ones Task
-//!   Manager shows, through the English counter names (they are translated on a French Windows).
+//! - Windows, every card: the system's performance counters, the ones Task Manager shows, through
+//!   the English counter names (they are translated on a French Windows). No program is launched:
+//!   some drivers (anti-cheats) keep every finished process in memory, so running `nvidia-smi`
+//!   every few seconds slowly filled the RAM.
+//! - NVIDIA on Linux: `nvidia-smi`.
 //! - AMD on Linux: the `amdgpu` driver files in `/sys/class/drm`.
 //!
 //! Readings are informative only: pausing the AI never depends on them.
 
 use serde::Serialize;
+#[cfg(not(windows))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -19,13 +22,19 @@ pub struct Gpu {
 }
 
 /// Set once `nvidia-smi` turns out not to be installed, so it is not launched every few seconds.
+#[cfg(not(windows))]
 static NO_NVIDIA_SMI: AtomicBool = AtomicBool::new(false);
 
 /// Reads the main graphics card. Called from the watcher thread only.
 pub fn read() -> Option<Gpu> {
-    nvidia().or_else(platform::read)
+    #[cfg(not(windows))]
+    if let Some(gpu) = nvidia() {
+        return Some(gpu);
+    }
+    platform::read()
 }
 
+#[cfg(not(windows))]
 fn nvidia() -> Option<Gpu> {
     if NO_NVIDIA_SMI.load(Ordering::Relaxed) {
         return None;
@@ -52,6 +61,7 @@ fn nvidia() -> Option<Gpu> {
 }
 
 /// One card per line; the one with the most memory is the one games and the AI use.
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_nvidia_smi(text: &str) -> Option<Gpu> {
     text.lines()
         .filter_map(|line| {
@@ -234,6 +244,10 @@ mod platform {
             } else {
                 self.dedicated
             });
+            // The adapter gets a new identifier when its driver restarts: look it up again.
+            if !memory.iter().any(|(name, _)| name.starts_with(&a.luid)) {
+                return None;
+            }
             Some(Gpu {
                 name: a.name.clone(),
                 vram_used_mb: (adapter_memory(&memory, &a.luid) / 1_048_576.0) as u64,
@@ -281,16 +295,21 @@ mod platform {
     }
 
     thread_local! {
-        /// Opened on the first reading; `None` inside when this machine has no counters.
-        static READER: RefCell<Option<Option<Reader>>> = const { RefCell::new(None) };
+        /// Kept open between readings; opened again after a failed one.
+        static READER: RefCell<Option<Reader>> = const { RefCell::new(None) };
     }
 
     pub fn read() -> Option<Gpu> {
         READER.with(|r| {
-            r.borrow_mut()
-                .get_or_insert_with(Reader::new)
-                .as_ref()?
-                .read()
+            let mut reader = r.borrow_mut();
+            if reader.is_none() {
+                *reader = Reader::new();
+            }
+            let gpu = reader.as_ref()?.read();
+            if gpu.is_none() {
+                *reader = None;
+            }
+            gpu
         })
     }
 }
@@ -425,6 +444,18 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs a real graphics card: `cargo test -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn read_this_machine() {
+        for _ in 0..3 {
+            let g = read().expect("no reading");
+            println!("{g:?}");
+            assert!(g.vram_total_mb > 0 && g.vram_used_mb <= g.vram_total_mb);
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
 
     #[test]
     fn nvidia_smi() {

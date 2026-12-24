@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Fix: on Windows, the app no longer runs `nvidia-smi` every few seconds. On PCs where a driver keeps finished
+  processes in memory, this slowly filled the RAM (tens of thousands of leftover processes after two days). NVIDIA
+  cards are now read through the Windows performance counters, like AMD and Intel ones, without launching a program.
+- The GPU readouts on Windows recover by themselves after a graphics driver restart or update.
+
 ## 0.2.0
 
 - GPU readouts for AMD and Intel cards: Windows performance counters (the ones Task Manager shows) when

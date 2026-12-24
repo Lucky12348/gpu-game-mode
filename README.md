@@ -90,9 +90,9 @@ The games, models and figures shown are example data.
 - **Safety nets**: if something restarts Ollama during a game (an update, another tool), it is paused again.
   If the app is closed during game mode, it restarts the AI. If it crashed, it remembers on next start.
   A mode forced from the menu is kept across restarts.
-- **Dashboard** with GPU memory and load and the models loaded in Ollama. The readouts come from `nvidia-smi` for
-  NVIDIA cards, from the Windows performance counters (the ones Task Manager shows) for AMD and Intel cards, and
-  from the `amdgpu` driver on Linux.
+- **Dashboard** with GPU memory and load and the models loaded in Ollama. The readouts come from
+  the performance counters on Windows (the ones Task Manager shows), and from `nvidia-smi` (NVIDIA) or the `amdgpu`
+  driver (AMD) on Linux.
 - **ntfy notifications** on every switch (optional).
 - **Signed automatic updates** from GitHub releases.
 

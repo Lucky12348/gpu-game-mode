@@ -1,6 +1,6 @@
 [package]
 name = "gpu-game-mode"
-version = "0.2.0"
+version = "0.2.1"
 description = "Tray app that pauses your local AI (Ollama) while you play and gives the GPU back afterwards"
 edition = "2021"
 readme = "../README.md"
@@ -27,7 +27,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
-# Graphics card readings for AMD and Intel (already used by Tauri itself)
+# Graphics card readings (already used by Tauri itself)
 windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_System_Performance"] }
 
 [profile.release]
