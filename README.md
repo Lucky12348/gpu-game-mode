@@ -144,6 +144,29 @@ On KDE Plasma the icon shows up in the system tray. On GNOME, install the "AppIn
 The executables are not signed with a Windows certificate, so SmartScreen shows a warning on first launch
 ("More info", then "Run anyway").
 
+### If Windows Defender flags the app
+
+Version 0.2.1 was once reported as `Trojan:Win32/Bearfoos.A!ml`. The `!ml` suffix means a machine learning guess,
+not a known malware match: new, unsigned programs that few people use are the most exposed to it. The same file is
+no longer detected with newer Defender definitions. If it happens to you:
+
+1. check that the file comes from the [releases page](https://github.com/Lucky12348/gpu-game-mode/releases) and
+   matches its `SHA256SUMS`. If it does not, delete it;
+2. update the Defender definitions (Windows Security > Virus & threat protection > Protection updates) and scan again;
+3. if it is still flagged, [open an issue](https://github.com/Lucky12348/gpu-game-mode/issues) with the version and
+   the detection name, and report the file to [Microsoft](https://www.microsoft.com/wdsi/filesubmission) as
+   incorrectly detected.
+
+Please do not turn Defender off to install the app.
+
+### What the app does on your system
+
+- It reads the list of running programs, and the Steam registry key on Windows, to detect games.
+- It stops and restarts Ollama with the method picked in the Local AI tab, and nothing else.
+- It starts with the session only if you turn that on. The Windows uninstaller is in the installed apps list.
+- Network: the Ollama address you set, GitHub to look for updates (can be turned off), and your ntfy topic if you
+  set one. No telemetry.
+
 ## Using the app
 
 Click the tray icon (or "Dashboard" in its menu) to open the window:

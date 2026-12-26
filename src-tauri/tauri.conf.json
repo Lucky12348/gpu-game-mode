@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "GPU Game Mode",
   "mainBinaryName": "gpu-game-mode",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "identifier": "io.github.gpu-game-mode",
   "build": {
     "frontendDist": "../ui"
@@ -34,6 +34,10 @@
       "nsis",
       "msi"
     ],
+    "publisher": "Lucky12348",
+    "copyright": "Copyright (c) 2026 The gpu-game-mode authors",
+    "homepage": "https://github.com/Lucky12348/gpu-game-mode",
+    "license": "MIT",
     "category": "Utility",
     "shortDescription": "Pauses your local AI while you play",
     "longDescription": "Tray app that pauses Ollama when a game starts and gives the GPU back when you're done.",

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2
+
+- Fix: the Windows program and installers named "github" as their publisher, a default value taken from the app
+  identifier. They now name the real publisher (Lucky12348), with a copyright notice, the license and the home page.
+- README: what to do when Windows Defender flags the app by mistake, what the app does on the system, and what it
+  sends over the network.
+- If you installed the app in a custom folder on Windows, check the folder shown by the installer: this version does
+  not find the previous choice by itself.
+
 ## 0.2.1
 
 - Fix: on Windows, the app no longer runs `nvidia-smi` every few seconds. On PCs where a driver keeps finished
